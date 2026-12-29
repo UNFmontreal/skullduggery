@@ -14,7 +14,7 @@ from nibabel.spatialimages import SpatialImage
 import nitransforms as nt
 import numpy as np
 
-from .align import registration_antspy, spatial_volume
+from .align import registration_antspy, resample, spatial_volume
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ def build_series_deface_mask(
             serie2ref_tx = nt.linear.load(serie2ref_reg["fwdtransforms"][0])
             series_to_ref_tx = nt.linear.Affine(np.linalg.inv(serie2ref_tx.matrix))
 
-        volume_mask = nt.resampling.apply(
+        volume_mask = resample(
             series_to_ref_tx,
             ref_deface_mask,
             reference=volume_reference,
@@ -167,11 +167,11 @@ def build_series_deface_mask(
         if serie == ref_image:
             logger.debug("generating registered template image")
             tpl_to_ref_tx = nt.linear.Affine(np.linalg.inv(ref_to_tpl_tx.matrix))
-            registered_ref = nt.resampling.apply(tpl_to_ref_tx, tpl_nb, reference=volume_reference)
+            registered_ref = resample(tpl_to_ref_tx, tpl_nb, reference=volume_reference)
             groupref_desc = "registration"
         else:
             logger.debug("generating registered reference image")
-            registered_ref = nt.resampling.apply(
+            registered_ref = resample(
                 series_to_ref_tx,
                 spatial_volume(ref_image_nb),
                 reference=volume_reference,

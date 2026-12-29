@@ -166,3 +166,44 @@ def test_output_debug_applies_transform_and_writes(mocker, tmp_path):
 
     apply.assert_called_once_with(ref_img, moving_img, ["tx.mat"])
     write.assert_called_once_with("warped", str(out))
+
+
+@pytest.mark.parametrize("order", [0, 3])
+def test_resample_matches_nitransforms(order):
+    import nibabel as nb
+    import nitransforms as nt
+    from nibabel.affines import from_matvec
+    from nibabel.eulerangles import euler2mat
+
+    data = np.random.default_rng(0).random((20, 22, 18)).astype(np.float32)
+    moving = nb.Nifti1Image(data, from_matvec(np.diag([-1, 1, 1]), [10, -11, -9]))
+    reference = nb.Nifti1Image(
+        np.zeros((16, 18, 14), dtype=np.int16),
+        from_matvec(euler2mat(0.1, -0.05, 0.2) @ np.diag([0.9, 1.1, 1.2]), [-8, -10, -6]),
+    )
+    transform = nt.linear.Affine(from_matvec(euler2mat(-0.15, 0.1, 0.05), [1.3, -2.1, 0.7]))
+
+    expected = nt.resampling.apply(transform, moving, reference=reference, order=order)
+    result = align.resample(transform, moving, reference, order=order)
+
+    assert result.get_data_dtype() == expected.get_data_dtype()
+    np.testing.assert_allclose(result.affine, expected.affine)
+    difference = np.abs(result.get_fdata() - expected.get_fdata())
+    if order == 0:
+        # edge handling differs on the faces of the moving grid, compare where both sample inside
+        difference = difference[expected.get_fdata() != 0]
+    assert difference.max() < 1e-4
+
+
+def test_resample_on_same_grid_keeps_edge_voxels():
+    import nibabel as nb
+    import nitransforms as nt
+    from nibabel.affines import from_matvec
+    from nibabel.eulerangles import euler2mat
+
+    affine = from_matvec(euler2mat(0.05, 0.08, -0.04), [-88.3, -129.1, -70.7])
+    mask = nb.Nifti1Image(np.ones((40, 44, 36), dtype=np.uint8), affine)
+
+    result = align.resample(nt.linear.Affine(), mask, mask, order=0)
+
+    np.testing.assert_array_equal(np.asanyarray(result.dataobj), 1)
