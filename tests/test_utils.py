@@ -153,9 +153,7 @@ def test_session_age_with_real_pybids(session_dataset):
     assert get_age_and_unit(layout, "002", "1a") is None
 
 
-@pytest.mark.parametrize(
-    "case", ["missing", "duplicate", "no_id", "n/a", "nan", "inf", "-1", "invalid", "no_session"]
-)
+@pytest.mark.parametrize("case", ["missing", "duplicate", "no_id", "n/a", "nan", "inf", "-1", "invalid", "no_session"])
 def test_session_table_does_not_fall_back_to_baseline(session_dataset, case):
     root, table = session_dataset
     (root / "participants.tsv").write_text("participant_id\tage\tsex\nsub-001\t99\tF\n")

@@ -114,9 +114,7 @@ def _get_age_units(data: dict, default: AgeUnit | None = None) -> AgeUnit | bool
         return False
 
     normalized_units = units.strip().lower()
-    normalized_units = {"week": "weeks", "month": "months", "year": "years"}.get(
-        normalized_units, normalized_units
-    )
+    normalized_units = {"week": "weeks", "month": "months", "year": "years"}.get(normalized_units, normalized_units)
     if normalized_units in SUPPORTED_AGE_UNITS:
         return cast(AgeUnit, normalized_units)
     return False

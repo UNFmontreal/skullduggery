@@ -13,9 +13,13 @@ jobs:
     uses: microsoft/action-python/.github/workflows/validation.yml@0.7.3
     with:
       workdir: '.'
+      # the shared workflow's default (3.11.3) is not available on ubuntu-latest
+      python-version: '3.11'
 
   publish:
     uses: microsoft/action-python/.github/workflows/publish.yml@0.7.3
+    with:
+      python-version: '3.11'
     secrets:
       PYPI_PASSWORD: ${{ secrets.PYPI_PASSWORD }}
       TEST_PYPI_PASSWORD: ${{ secrets.TEST_PYPI_PASSWORD  }}

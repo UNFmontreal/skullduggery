@@ -8,6 +8,7 @@ Skullduggery removes identifiable facial features from anatomical MRI images
 while preserving brain tissue. It uses template-based registration and defacing
 masks to protect participant privacy in neuroimaging studies.
 """
+
 from __future__ import annotations
 
 __version__ = "0.0.7"

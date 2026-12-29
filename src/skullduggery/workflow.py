@@ -18,7 +18,7 @@ import nibabel as nb
 import nitransforms as nt
 import numpy as np
 
-from .align import spatial_volume, registration_antspy
+from .align import registration_antspy, resample, spatial_volume
 from .mask import build_series_deface_mask, mask_nifti
 from .report import generate_deface_mosaic_report, generate_figure_path, generate_report
 from .template import get_template, select_template_by_age
@@ -116,7 +116,7 @@ def deface_workflow(layout: bids.BIDSLayout, args: argparse.Namespace) -> bool:
     # generate deface mask in default template space (MNI)
     default_tpl, _, _ = get_template()
     default_tpl_nb = nb.load(default_tpl)
-    #default_tpl_defacemask = generate_deface_ear_mask(default_tpl_nb)
+    # default_tpl_defacemask = generate_deface_ear_mask(default_tpl_nb)
     default_deface_mask_path = resources.files("skullduggery.data").joinpath(
         "tpl-MNI152NLin6Asym_desc-deface_mask.nii.gz"
     )
@@ -198,7 +198,7 @@ def deface_workflow(layout: bids.BIDSLayout, args: argparse.Namespace) -> bool:
         ref_to_tpl_tx = nt.linear.load(matrix_path)
         ref_to_tpl_pull_tx = nt.linear.Affine(np.linalg.inv(ref_to_tpl_tx.matrix))
         ref_to_default_tpl_tx = _compose_transform_chain(ref_to_tpl_pull_tx, default_tpl_to_tpl_tx)
-        ref_deface_mask = nt.resampling.apply(
+        ref_deface_mask = resample(
             ref_to_default_tpl_tx,
             default_tpl_defacemask,
             reference=spatial_volume(ref_image_nb),
@@ -227,7 +227,6 @@ def deface_workflow(layout: bids.BIDSLayout, args: argparse.Namespace) -> bool:
                 dlad_ds.get(group_paths)
                 annex_repo.unlock(group_paths)
 
-            report_inputs = []
             for serie in grouped_series:
                 serie_nb = serie.get_image()
                 serie_mask, registered_ref, desc = build_series_deface_mask(
@@ -256,13 +255,11 @@ def deface_workflow(layout: bids.BIDSLayout, args: argparse.Namespace) -> bool:
                     serie_mask.to_filename(warped_mask_path)
 
                 masked_serie = mask_nifti(serie_nb, serie_mask)
-                report_input = (serie, serie_mask, masked_serie, registered_ref, desc)
-                report_inputs.append(report_input)
                 masked_serie.to_filename(serie.path)
                 modified_files.append(serie.path)
                 processed_series_paths.add(serie.path)
 
-            for serie, serie_mask, masked_serie, registered_ref, desc in report_inputs:
+                # report now so that only one series is held in memory at a time
                 mask_fig_path = generate_figure_path(
                     layout,
                     serie,

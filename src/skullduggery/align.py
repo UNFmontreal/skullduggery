@@ -11,7 +11,9 @@ from pathlib import Path
 import ants
 import ants.core.ants_image_io
 import nibabel as nb
+import nitransforms as nt
 import numpy as np
+from nibabel.processing import resample_from_to
 from nibabel.spatialimages import SpatialImage
 
 
@@ -39,9 +41,51 @@ def spatial_volume(image: SpatialImage, volume_index: int = 0) -> SpatialImage:
         raise IndexError(f"Volume index {volume_index} is outside image shape {image.shape}")
 
     header = image.header.copy()
-    data = np.asanyarray(image.dataobj)[..., volume_index]
+    # slice the array proxy to only load the requested volume
+    data = np.asanyarray(image.dataobj[..., volume_index])
     header.set_data_shape(data.shape)
     return nb.Nifti1Image(data, image.affine, header)
+
+
+def resample(
+    transform: nt.base.TransformBase,
+    moving: SpatialImage,
+    reference: SpatialImage,
+    order: int = 3,
+    output_dtype: type | None = None,
+) -> SpatialImage:
+    """Resample a 3D image onto the reference grid through a transform.
+
+    Single affines are resampled with :func:`nibabel.processing.resample_from_to`,
+    which needs far less memory than ``nitransforms`` as it does not build the
+    coordinates of every reference voxel. Other transforms (chains, nonlinear)
+    are delegated to ``nitransforms``.
+
+    Args:
+        transform: Transform mapping reference coordinates to moving coordinates.
+        moving: 3D image to resample.
+        reference: Image defining the output grid and header.
+        order: Spline interpolation order.
+        output_dtype: On-disk dtype of the output, defaults to that of ``moving``.
+
+    Returns:
+        ``moving`` sampled on the ``reference`` grid.
+    """
+    if not (isinstance(transform, nt.linear.Affine) and transform.matrix.ndim == 2):
+        return nt.resampling.apply(transform, moving, reference=reference, order=order, output_dtype=output_dtype)
+
+    # moving the image by the inverse transform is equivalent to resampling through it
+    moved = moving.__class__(
+        np.asanyarray(moving.dataobj),
+        np.linalg.inv(transform.matrix) @ moving.affine,
+        moving.header,
+    )
+    # nearest neighbour: keep edge voxels that rounding errors put just outside the grid
+    mode = "grid-constant" if order == 0 else "constant"
+    resampled = resample_from_to(moved, reference, order=order, mode=mode, out_class=None)
+    header = reference.header.copy()
+    header.set_data_dtype(output_dtype or moving.get_data_dtype())
+    return moving.__class__(np.asanyarray(resampled.dataobj), reference.affine, header)
 
 
 def first_spatial_volume(image: SpatialImage) -> SpatialImage:
